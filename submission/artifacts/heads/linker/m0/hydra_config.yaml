@@ -1,0 +1,278 @@
+paths:
+  root: ${oc.env:SCRATCH}/caid2026
+  raw: ${oc.env:SCRATCH}/caid2026/data
+  caid2: ${oc.env:SCRATCH}/caid2026/data/CAID/CAID2
+  caid3: ${oc.env:SCRATCH}/caid2026/data/CAID/CAID3
+  sifts: ${oc.env:SCRATCH}/caid2026/data/sifts
+  processed: ${oc.env:SCRATCH}/caid2026/processed
+  embeddings: /scratch/user/caid2026_final_mila/embeddings/amplify120m
+  caches: /scratch/user/caid2026_final_mila/caches
+  cluster_tsv: ${oc.env:SCRATCH}/caid2026/data/clusters/clusters_30.tsv
+  logs: ${oc.env:SCRATCH}/caid2026/logs
+  checkpoints: ${oc.env:SCRATCH}/caid2026/checkpoints
+  local_cache: ${oc.env:TMPDIR,/tmp}/caid2026
+model:
+  name: amplify120m
+  model_name: flair-bio/amplify-120m
+  hidden_dim: 640
+  n_layers: 24
+  vocab_size: 32
+  max_len: 2046
+features:
+  name: f_combined
+  layer_mode: weighted_sum
+  use_logits: false
+  use_surprisal: true
+  use_red: true
+  use_bank: true
+  bank_dirs:
+  - /scratch/user/caid2026_final_mila/embeddings/bank_0dfddbd4
+  - /scratch/user/caid2026_final_mila/embeddings/bank_2bcc9655
+  - /scratch/user/caid2026_final_mila/embeddings/bank_5952836e
+  - /scratch/user/caid2026_final_mila/embeddings/bank_77eb439e
+  - /scratch/user/caid2026_final_mila/embeddings/bank_8f87d411
+  - /scratch/user/caid2026_final_mila/embeddings/bank_902b0933
+  - /scratch/user/caid2026_final_mila/embeddings/bank_b6194295
+  - /scratch/user/caid2026_final_mila/embeddings/bank_d1fa2970
+  - /scratch/user/caid2026_final_mila/embeddings/bank_ec9e37d6
+  - /scratch/user/caid2026_final_mila/embeddings/bank_fd18f243
+  bank_dim: 640
+trunk:
+  arch: none
+  hidden_dim: 640
+  kwargs:
+    hidden_dim: 640
+    n_heads: 8
+    n_layers: 2
+    dropout: 0.1
+head:
+  arch: unet
+  kwargs:
+    hidden_dim: 512
+    dropout: 0.0946840581338579
+aux:
+  name: a_all
+  active: []
+  elm_n_classes: 354
+loss:
+  primary: focal
+  primary_kwargs:
+    alpha: 0.25
+    gamma: 3.0
+  task_weights:
+    disorder_pdb: 1.0
+    disorder_nox: 1.0
+    binding: 2.0
+    binding_idr: 1.5
+    linker: 1.5
+  aux_losses: {}
+  aux_loss_kwargs: {}
+data:
+  h5_files:
+  - disprot_train__rich_neg__strict.h5
+  - caid2_v2025.h5
+  - caid3_v2025.h5
+  val_h5: caid2_v2025.h5
+  test_h5: caid3_v2025.h5
+  active_tasks:
+  - linker
+  disprot_json: ${oc.env:SCRATCH}/caid2026/data/disprot/disprot8.entries_2025_06_c.json
+  cluster_filter: true
+  use_aux_union: true
+trainer:
+  output_dir: /scratch/user/caid2026_final_mila/checkpoints/p1_amplify120m_transformer_unet_f0_last_chezod_z_plddt_rsa_elm_motif_class_llps_driver_53a0232ae8/final/submission/linker/t114_s0
+  num_train_epochs: 30
+  per_device_train_batch_size: 16
+  per_device_eval_batch_size: 16
+  learning_rate: 0.00409901886487223
+  weight_decay: 0.0001
+  warmup_ratio: 0.05
+  lr_scheduler_type: cosine
+  gradient_accumulation_steps: 1
+  bf16: true
+  seed: 0
+  eval_strategy: epoch
+  save_strategy: epoch
+  load_best_model_at_end: true
+  metric_for_best_model: linker/aps
+  greater_is_better: true
+  save_total_limit: 2
+  logging_steps: 50
+  report_to: wandb
+  dataloader_num_workers: 0
+  dataloader_pin_memory: true
+  remove_unused_columns: false
+  run_name: submission__linker__t114__s0
+sweep:
+  phase1:
+    bank_tasks:
+    - disorder_pdb
+    - disorder_nox
+    - binding
+    - binding_idr
+    - linker
+    - chezod_z
+    - plddt
+    - rsa
+    - elm_motif_class
+    - llps_driver
+    n_trials: 100
+    direction: maximize
+    params:
+      data_filter:
+        type: categorical
+        choices:
+        - strict
+        - unval
+        - rich_neg_strict
+        - rich_neg_unval
+      features:
+        type: categorical
+        choices:
+        - f6_weighted_sum_all
+      n1:
+        type: categorical
+        choices:
+        - 300
+        - 500
+        - 1000
+        - 2000
+      lr:
+        type: float
+        low: 0.0001
+        high: 0.005
+        log: true
+      weight_decay:
+        type: categorical
+        choices:
+        - 0.0
+        - 0.0001
+        - 0.001
+        - 0.01
+        - 0.1
+      batch_size:
+        type: categorical
+        choices:
+        - 8
+        - 16
+        - 32
+        - 64
+        - 128
+        - 256
+      trunk_n_layers:
+        type: categorical
+        choices:
+        - 1
+        - 2
+        - 3
+      trunk_dropout:
+        type: float
+        low: 0.0
+        high: 0.3
+  phase2:
+    n_trials: 200
+    direction: maximize
+    loss:
+      enabled: true
+      primary:
+        type: categorical
+        choices:
+        - bce
+        - weighted_bce
+        - focal
+      weighted_bce:
+        pos_weight:
+          type: categorical
+          choices:
+          - 1.0
+          - 2.0
+          - 4.0
+          - 8.0
+          - 16.0
+      focal:
+        gamma:
+          type: categorical
+          choices:
+          - 1.0
+          - 2.0
+          - 3.0
+        alpha:
+          type: categorical
+          choices:
+          - 0.1
+          - 0.25
+          - 0.5
+    params:
+      data_filter:
+        type: categorical
+        choices:
+        - strict
+        - unval
+        - rich_neg_strict
+        - rich_neg_unval
+      n2:
+        type: categorical
+        choices:
+        - 300
+        - 500
+        - 1000
+        - 2000
+      lr:
+        type: float
+        low: 0.0001
+        high: 0.005
+        log: true
+      weight_decay:
+        type: categorical
+        choices:
+        - 0.0
+        - 0.0001
+        - 0.001
+        - 0.01
+        - 0.1
+      batch_size:
+        type: categorical
+        choices:
+        - 8
+        - 16
+        - 32
+        - 64
+        - 128
+        - 256
+      head_hidden_dim:
+        type: categorical
+        choices:
+        - 32
+        - 64
+        - 128
+        - 256
+        - 512
+        - 1024
+      head_dropout:
+        type: float
+        low: 0.0
+        high: 0.3
+train:
+  n1: 1
+  n2: 1000
+  phase2_freeze_trunk: false
+  bank_hash: scratch
+  random_train_windows: true
+  train_window_len: 2048
+  max_real_batch: 64
+  deterministic_val_windows: true
+  val_window_len: 2048
+  eval_every_steps: 250
+  optuna_pruning:
+    enabled: true
+    pruner: percentile
+    percentile: 25.0
+    n_startup_trials: 15
+    n_min_trials: 5
+    grace_evals: 5
+    interval_steps: 1
+    smoothing_window: 3
+    patience: 2
+aux_manifest:
+  fetch_missing: true
+  run_cluster: false

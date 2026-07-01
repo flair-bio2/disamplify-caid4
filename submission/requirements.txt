@@ -1,0 +1,36 @@
+# Runtime deps for the CAID submission predictor.
+#
+# The image ships BOTH inference paths (the organizer picks at run time — see README.md):
+#   OFFLINE (default): embeddings are an INPUT (.npy/.h5). Needs only the core deps below.
+#   ONLINE  (--online / ONLINE=1): extract AMPLIFY-120m embeddings in-container from the FASTA.
+#                                  Needs `transformers` (+ `accelerate`) — the pLM section below.
+#
+# IMPORTANT: only the pLM *library* is bundled, never the AMPLIFY *weights* — the online path
+# fetches `flair-bio/amplify-120m` from HuggingFace at run time, so it requires internet and is
+# therefore NOT usable in a no-internet sealed run (use the offline path there). flair-bio/
+# amplify-120m needs NO xformers, so it is intentionally omitted (keeps the image smaller).
+#
+# torch: the default PyPI wheel is CUDA-enabled (~2.5 GB nvidia deps). CAID runs CPU-only, so the
+# Dockerfile/Singularity.def PIN THE CPU WHEEL at build time (install torch==2.5.1 from
+# https://download.pytorch.org/whl/cpu before this file) → 1.31 GB image (vs 5.27 GB CUDA). The
+# `torch==2.5.1` below is satisfied by that CPU build (see note); drop the CPU-index line in the
+# recipes to build a GPU image instead.
+
+# Exact pins for reproducible rebuilds (resolved + verified in python:3.10-slim, CPU wheel).
+# torch: pinned WITHOUT the +cpu local tag on purpose — `==2.5.1` (PEP 440) matches the
+# already-installed `2.5.1+cpu` from the CPU-index step in the recipes, so pip skips it and never
+# pulls the CUDA wheel from PyPI. (`==2.5.1+cpu` here would fail: PyPI does not serve +cpu.)
+
+# --- core (both paths) ---
+torch==2.5.1
+numpy==2.2.6
+scipy==1.15.3
+scikit-learn==1.7.2
+h5py==3.16.0
+omegaconf==2.3.1
+hydra-core==1.3.3
+safetensors==0.8.0
+
+# --- pLM (ONLINE path only; weights fetched from HF at run time, never bundled) ---
+transformers==5.12.1
+accelerate==1.14.0

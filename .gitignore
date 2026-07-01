@@ -1,0 +1,8 @@
+# Build outputs / scratch (artifacts ARE committed — small enough for direct push).
+*.sif
+*.tar
+*.tar.gz
+**/__pycache__/
+**/*.pyc
+work/
+out/

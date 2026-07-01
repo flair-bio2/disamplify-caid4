@@ -1,0 +1,73 @@
+# CAID submission predictor — native Singularity/Apptainer recipe (CAID's runtime).
+# Ships BOTH inference paths so the organizer picks at RUN TIME (mirrors submission/Dockerfile):
+#   OFFLINE (default): embeddings are an INPUT (.npy/.h5) → fully offline, CPU-only, no internet.
+#                      This is the path for the sealed CAID run.
+#   ONLINE  (ONLINE=1 / --online): extract AMPLIFY-120m embeddings in-container from the FASTA,
+#                      fetching flair-bio/amplify-120m from HuggingFace AT RUN TIME → needs internet
+#                      (NOT usable in a no-internet sealed run). For an organizer who does not
+#                      precompute embeddings and can run with connectivity.
+# The pLM library (transformers/accelerate) and the extractor code are ALWAYS present; only the
+# AMPLIFY *weights* are never bundled (fetched from HF on demand). Path selection is a run-time
+# choice (ONLINE env / --online), NOT a build-time flag.
+#
+# BUILD FROM THE REPO ROOT (so the %files paths resolve):
+#   cd <repo>
+#   singularity build disamplify.sif submission/Singularity.def     # (sudo or --fakeroot)
+#
+# RUN (bind-mount inputs/outputs; --nv for GPU):
+#   # offline (sealed run): provide embeddings
+#   singularity run \
+#     -B targets.fasta:/data/targets.fasta \
+#     -B /path/embeddings:/data/embeddings \
+#     -B /path/out:/data/out \
+#     disamplify.sif
+#   # online (needs internet): extract from the FASTA in-container
+#   singularity run --env ONLINE=1 \
+#     -B targets.fasta:/data/targets.fasta -B /path/out:/data/out \
+#     disamplify.sif
+
+Bootstrap: docker
+From: python:3.10-slim
+
+%files
+    submission/requirements.txt /opt/caid/submission/requirements.txt
+    caid /opt/caid/caid
+    scripts/write_submission.py /opt/caid/scripts/write_submission.py
+    scripts/predict.py /opt/caid/scripts/predict.py
+    scripts/extract_bank.py /opt/caid/scripts/extract_bank.py
+    submission/artifacts /opt/caid/submission/artifacts
+    submission/scripts/predict_targets.sh /opt/caid/submission/scripts/predict_targets.sh
+    submission/scripts/generate_embeddings.py /opt/caid/submission/scripts/generate_embeddings.py
+    submission/EMBEDDING_EXTRACTION_GUIDE.md /opt/caid/submission/EMBEDDING_EXTRACTION_GUIDE.md
+
+%post
+    apt-get update && apt-get install -y --no-install-recommends libgomp1
+    rm -rf /var/lib/apt/lists/*
+    # requirements.txt installs BOTH the core deps and the pLM deps (transformers/accelerate),
+    # so the online path is always available. AMPLIFY weights are NOT installed (fetched at run time).
+    # torch: pin the CPU-only wheel (CAID runs CPU-only) — ~10x smaller image than the default CUDA
+    # wheel. Install torch from the CPU index FIRST; the rest then see torch>=2.2 already satisfied.
+    # (Drop this line to build a GPU image — requirements.txt's torch>=2.2 pulls the CUDA wheel.)
+    pip install --no-cache-dir "torch==2.5.1" --index-url https://download.pytorch.org/whl/cpu
+    pip install --no-cache-dir -r /opt/caid/submission/requirements.txt
+    # Prune ONLY the training/sweep modules the predictor never imports (NOT the extractor — the
+    # online path uses it). NO configs/ either (the resolved cfg is baked into each checkpoint).
+    # The import guards below catch any mistake.
+    rm -f /opt/caid/caid/losses.py /opt/caid/caid/data/harmonize.py /opt/caid/caid/data/aux_clustering.py \
+          /opt/caid/caid/training/trainer.py /opt/caid/caid/training/callbacks.py \
+          /opt/caid/caid/training/collator.py /opt/caid/caid/training/staging.py
+    chmod +x /opt/caid/submission/scripts/predict_targets.sh
+    # Guard BOTH paths: offline entry closure + online extractor (with transformers).
+    PYTHONPATH=/opt/caid python -c "import scripts.write_submission" && echo "offline import OK"
+    PYTHONPATH=/opt/caid python -c "import caid.features.extractor"  && echo "online (extractor) import OK"
+
+%environment
+    export PYTHONPATH=/opt/caid
+    export PYTHONUNBUFFERED=1
+
+%runscript
+    exec /opt/caid/submission/scripts/predict_targets.sh "$@"
+
+%labels
+    Method DisAMPLIFY
+    Description CAID residue-level disorder/binding/linker predictor (offline embeddings OR online AMPLIFY-120m extraction → ensemble heads)

@@ -1,0 +1,27 @@
+{
+  "disorder_pdb": {
+    "submission": {
+      "threshold": 0.8139016393769057
+    }
+  },
+  "disorder_nox": {
+    "submission": {
+      "threshold": 0.3998397750464513
+    }
+  },
+  "binding": {
+    "submission": {
+      "threshold": 0.4165154217178358
+    }
+  },
+  "binding_idr": {
+    "submission": {
+      "threshold": 0.1694241595454514
+    }
+  },
+  "linker": {
+    "submission": {
+      "threshold": 0.24869520401608544
+    }
+  }
+}

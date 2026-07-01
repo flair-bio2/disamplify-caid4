@@ -1,0 +1,27 @@
+{
+  "disorder_pdb": {
+    "submission": {
+      "sigma": 3.0
+    }
+  },
+  "disorder_nox": {
+    "submission": {
+      "sigma": 5.0
+    }
+  },
+  "binding": {
+    "submission": {
+      "sigma": 9.0
+    }
+  },
+  "binding_idr": {
+    "submission": {
+      "sigma": 0.0
+    }
+  },
+  "linker": {
+    "submission": {
+      "sigma": 17.0
+    }
+  }
+}
