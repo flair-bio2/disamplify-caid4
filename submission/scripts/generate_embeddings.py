@@ -18,17 +18,18 @@ Usage:
     python submission/scripts/generate_embeddings.py --fasta TARGETS.fasta --out emb.h5 --h5
 
 Output per protein (npy mode):
-    <id>.npy            (12, L, 640) fp16   last-12 hidden states, layer-major (see --last-layers)
+    <id>.npy            (24, L, 640) fp16   all-24 hidden states, layer-major (see --last-layers)
     <id>_surprisal.npy  (L,)         f32    per-residue MLM surprisal   (used by the model)
     <id>_red.npy        (L,)         f32    Residue Embedding Diversity (used by the model)
     <id>_positions.npy  (L,)         i64    original FASTA index of each embedded residue
     <id>_logits.npy     (L, V)       f32    MLM logits                  (used by the bank trunks)
 h5 mode packs these as datasets `hidden,surprisal,red,positions,logits` under group `/<id>`.
 
-DisAMPLIFY uses only the LAST 12 of AMPLIFY's 24 layers (both the f_combined head and the
-Phase-1 'bank' trunks use `f6`/`f_combined`, n_last_layers=12), so we ship 12 by default —
-halving size. The predictor slices `hidden[-12:]` regardless, so a 24-layer file also works
-(--last-layers 0 keeps all 24).
+DisAMPLIFY's shipped artifacts consume ALL 24 of AMPLIFY's layers: the Phase-1 'bank' trunks
+(f6_weighted_sum_all) learn a 24-weight sum over the 24 layers, and the f_combined heads learn
+a 34-weight sum over the 24 layers ∪ 10 bank reps (verified against the shipped layer_weights).
+So we ship all 24 by default (--last-layers 0). The weighted-sum layer count is NOT reduced by
+the predictor, so a 12-layer file does NOT match these weights and will error — keep 24.
 
 Notes:
   * The flair-bio/amplify-120m tokenizer drops ambiguous residues (B/Z/J/U/O/X); `_positions`
@@ -105,7 +106,7 @@ def main() -> None:
     p.add_argument("--max-len", type=int, default=2046, help="Sliding-window length (match training).")
     p.add_argument("--overlap", type=int, default=256, help="Sliding-window overlap (match training).")
     p.add_argument("--id-field", type=int, default=0, help="'|'-delimited FASTA header field that is the id.")
-    p.add_argument("--last-layers", type=int, default=12, help="Keep only the last N hidden layers (12 = what DisAMPLIFY uses; 0 = keep all 24).")
+    p.add_argument("--last-layers", type=int, default=0, help="Keep only the last N hidden layers (0 = keep all 24; the shipped DisAMPLIFY artifacts REQUIRE all 24 — do not reduce).")
     args = p.parse_args()
 
     from caid.features.extractor import extract_and_save  # reuse the training extractor

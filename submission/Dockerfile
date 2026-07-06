@@ -30,7 +30,8 @@ WORKDIR /opt/caid
 # libgomp1: OpenMP runtime for the torch CPU kernels. (Note: recent torch CPU wheels bundle
 # libgomp.so.1, so this is belt-and-suspenders; it also needs network, which some rootless
 # builders sandbox — use `-o APT::Sandbox::User=root` there, or drop this line.)
-RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
+RUN apt-get -o APT::Sandbox::User=root update \
+ && apt-get -o APT::Sandbox::User=root install -y --no-install-recommends libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
 # requirements.txt installs BOTH the core deps and the pLM deps (transformers/accelerate) so the

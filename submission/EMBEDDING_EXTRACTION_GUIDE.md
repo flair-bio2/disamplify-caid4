@@ -11,7 +11,7 @@ The image never bundles the AMPLIFY **weights**. It offers two paths chosen at r
 > **Model:** `flair-bio/amplify-120m` (AMPLIFY 120M protein language model, HuggingFace; MIT).
 >
 > **What we need per residue** (all produced by our `generate_embeddings.py`):
-> - hidden states from the **last 12 of AMPLIFY's 24 transformer layers**, fp16, layer-major `(12, L, 640)`;
+> - hidden states from **all 24 of AMPLIFY's transformer layers**, fp16, layer-major `(24, L, 640)`;
 > - per-residue **MLM surprisal** `−log p(observed token)`;
 > - per-residue **RED** (Residue Embedding Diversity, a cosine-dissimilarity scalar);
 > - **MLM logits** `(L, V)`;
@@ -23,11 +23,11 @@ The image never bundles the AMPLIFY **weights**. It offers two paths chosen at r
 
 ## What to produce (the predictor's input schema)
 
-Model: **`flair-bio/amplify-120m`**. Sliding window **`max_len=2046`, `overlap=256`** (overlaps averaged). Ship the **last 12** of the 24 hidden layers (the predictor slices `hidden[-12:]`; a 24-layer file also works). Per protein, one of:
+Model: **`flair-bio/amplify-120m`**. Sliding window **`max_len=2046`, `overlap=256`** (overlaps averaged). Ship **all 24** hidden layers. The shipped artifacts learn a weighted sum over all 24 layers (bank trunks: 24-weight; f_combined heads: 34-weight over 24 layers ∪ 10 bank reps), and the predictor does **not** reduce the layer count — a 12-layer file will NOT match these weights and errors out. Per protein, one of:
 
 **`.npy` directory** (one set of files per protein):
 ```
-<id>.npy            (12, L, 640) fp16   last-12 hidden states, layer-major
+<id>.npy            (24, L, 640) fp16   all-24 hidden states, layer-major
 <id>_logits.npy     (L, 32)      f32    MLM logits         (required — bank trunks)
 <id>_surprisal.npy  (L,)         f32    per-residue surprisal (required)
 <id>_red.npy        (L,)         f32    Residue Embedding Diversity (required)
@@ -52,7 +52,7 @@ python /opt/caid/submission/scripts/generate_embeddings.py \
 python /opt/caid/submission/scripts/generate_embeddings.py \
     --fasta /data/targets.fasta --out /data/emb.h5 --h5
 ```
-Useful flags (defaults match training — keep them): `--max-len 2046`, `--overlap 256`, `--last-layers 12` (`0` = keep all 24), `--device auto|cpu|cuda`.
+Useful flags (defaults match training — keep them): `--max-len 2046`, `--overlap 256`, `--last-layers 0` (0 = keep all 24, which the shipped artifacts require), `--device auto|cpu|cuda`.
 
 > **This image is CPU-only.** It pins `torch==2.5.1+cpu` (the prediction path is CPU-only per the CAID rules), so `torch.cuda.is_available()` is `False` here: `--device auto` runs on CPU and `--device cuda` errors. The extractor *does* have a full GPU path. To use it, extract **externally** with a CUDA-enabled torch (section B), which is much faster for large target sets.
 
@@ -94,7 +94,7 @@ enc = tok(seq, return_tensors="pt")                       # tokenizer drops B/Z/
 with torch.no_grad():
     out = mdl(**enc)
 hs = torch.stack(out.hidden_states[1:], dim=2)[0]         # flair: [0] is embedding → drop it
-hidden = hs[:, -12:, :].to(torch.float16).permute(1, 0, 2).numpy()  # (12, L, 640) layer-major
+hidden = hs.to(torch.float16).permute(1, 0, 2).numpy()    # (24, L, 640) layer-major — keep ALL 24
 logits = out.logits[0].float().numpy()                    # (L, 32)
 surprisal = (-torch.log_softmax(out.logits[0], -1)
              .gather(-1, enc.input_ids[0, :, None]).squeeze(-1)).numpy()   # (L,)

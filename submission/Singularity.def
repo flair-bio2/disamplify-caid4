@@ -41,7 +41,8 @@ From: python:3.10-slim
     submission/EMBEDDING_EXTRACTION_GUIDE.md /opt/caid/submission/EMBEDDING_EXTRACTION_GUIDE.md
 
 %post
-    apt-get update && apt-get install -y --no-install-recommends libgomp1
+    apt-get -o APT::Sandbox::User=root update
+    apt-get -o APT::Sandbox::User=root install -y --no-install-recommends libgomp1
     rm -rf /var/lib/apt/lists/*
     # requirements.txt installs BOTH the core deps and the pLM deps (transformers/accelerate),
     # so the online path is always available. AMPLIFY weights are NOT installed (fetched at run time).
