@@ -49,7 +49,7 @@ From: python:3.10-slim
     # torch: pin the CPU-only wheel (CAID runs CPU-only) — ~10x smaller image than the default CUDA
     # wheel. Install torch from the CPU index FIRST; the rest then see torch>=2.2 already satisfied.
     # (Drop this line to build a GPU image — requirements.txt's torch>=2.2 pulls the CUDA wheel.)
-    pip install --no-cache-dir "torch==2.5.1" --index-url https://download.pytorch.org/whl/cpu
+    pip install --no-cache-dir "torch==2.5.1" --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
     pip install --no-cache-dir -r /opt/caid/submission/requirements.txt
     # Prune ONLY the training/sweep modules the predictor never imports (NOT the extractor — the
     # online path uses it). NO configs/ either (the resolved cfg is baked into each checkpoint).

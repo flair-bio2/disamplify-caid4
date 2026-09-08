@@ -43,7 +43,7 @@ RUN apt-get -o APT::Sandbox::User=root update \
 # never pull the CUDA build. To build a GPU image instead, drop this line (requirements.txt's
 # torch>=2.2 pulls the default CUDA wheel from PyPI).
 COPY submission/requirements.txt /tmp/requirements.txt
-RUN pip install "torch==2.5.1" --index-url https://download.pytorch.org/whl/cpu \
+RUN pip install "torch==2.5.1" --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple \
  && pip install -r /tmp/requirements.txt
 
 # What prediction needs: the caid package, the 3 prediction scripts, the artifacts, the entrypoint.
